@@ -9,6 +9,7 @@ An unofficial head tracking mod for SnowRunner that moves the camera with your h
 - **Decoupled look and steering** - head tracking moves the camera; steering stays on your wheel or controller
 - **6DOF positional tracking** - lean, peek and duck with head position
 - **Works with any OpenTrack compatible tracker** - free options available for PC, iOS and Android
+- **Works in co-op** - head tracking stays on in a co-op session as it does driving alone
 - **Field of view past the game's own limit** - one setting widens whichever view you are in, cabin or chase
 
 ## Requirements
@@ -272,8 +273,7 @@ Read `HeadTracking.log`, next to `SnowRunner.exe`. It records the game folder, t
 - Check the log for `head pose reached the camera hook`. If it is absent the packets are not arriving: confirm the tracker's output host and port match `UdpPort`, and that no firewall rule is dropping them.
 - If it is present, press `End` (or `Ctrl+Shift+Y`). Tracking may be toggled off.
 - Only one process can hold UDP 4242. If OpenTrack or another game with a head tracking mod already has it, the log says so and keeps retrying twice a second. Close the other app and the mod picks the port up within about half a second. No restart needed.
-- No movement in a menu, on a loading screen or with the game paused is the mod holding off on purpose: the camera function it hooks is not called there at all.
-- The mod watches SnowRunner's own network session and holds the camera still while one is live, so head tracking is meant to stay off in co-op and come back when you are driving on your own. That gate has only been exercised in single player, where it reports "not running" throughout. The log line starting `[state] co-op session` says which of the two it is seeing - if it reads LIVE while you are driving alone, or head tracking follows your head in a co-op session, please say so on Discord.
+- No movement in a menu, on a loading screen, on the map or while the game is paused is the mod holding off on purpose: it changes only the driving camera's chase and cabin views. Pressing `End` while paused takes effect when you resume.
 
 **Jittery or unstable tracking:**
 

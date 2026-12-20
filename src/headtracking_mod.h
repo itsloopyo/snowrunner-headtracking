@@ -18,8 +18,8 @@ void Initialize();
 // The pose to use for this frame, and whether to use it at all. Advances the
 // pipeline - the frame clock, the interpolator and the smoothing all step here -
 // so there is exactly one caller, the camera hook, and it calls this once per
-// frame. Returns false when no tracker data has arrived or the gameplay gate is
-// shut, in which case the engine's camera is left exactly as it computed it.
+// driving frame. Returns false when no tracker data has arrived or tracking is
+// toggled off, in which case the engine's camera is left exactly as it computed it.
 bool PoseForThisFrame(HeadPose& pose);
 
 // Whether head yaw turns about world up rather than the camera's own up axis.

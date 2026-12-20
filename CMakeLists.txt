@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SnowRunnerHeadTracking VERSION 0.3.4 LANGUAGES C CXX ASM_MASM)
+project(SnowRunnerHeadTracking VERSION 0.3.4 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,20 +14,12 @@ if(MSVC)
     add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/permissive-;/Zc:__cplusplus;/MP;/W4>")
 endif()
 
-# HOOKS carries hooks/hook_manager.cpp, the MinHook wrapper both the camera
-# hook and the Present hook place their detours through, and pulls in the
-# MinHook copy vendored in cameraunlock-core. DISCOVERY carries the RTTI vtable
-# walk, which is how this mod reaches the Saber3D camera classes: the engine
-# ships full MSVC RTTI, so the classes resolve by name at runtime rather than
-# by an RVA that every patch moves.
+# HOOKS carries hooks/hook_manager.cpp, the MinHook wrapper the camera hooks place
+# their detours through, and pulls in the MinHook copy vendored in
+# cameraunlock-core.
 set(CAMERAUNLOCK_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(CAMERAUNLOCK_BUILD_HOOKS ON CACHE BOOL "" FORCE)
-set(CAMERAUNLOCK_BUILD_DISCOVERY ON CACHE BOOL "" FORCE)
 add_subdirectory(cameraunlock-core/cpp ${CMAKE_BINARY_DIR}/cameraunlock-core)
-
-add_library(sr_render_discovery STATIC src/builds/render_discovery.cpp src/builds/render_discovery_win.cpp)
-target_include_directories(sr_render_discovery PRIVATE src cameraunlock-core/vendor/minhook/src/hde)
-target_link_libraries(sr_render_discovery PUBLIC minhook cameraunlock psapi)
 
 set(MOD_SOURCES
     src/dllmain.cpp
@@ -36,9 +28,7 @@ set(MOD_SOURCES
     src/legacy_config/legacy_config.cpp
     src/camera_hook.cpp
     src/camera_transform.cpp
-    src/game_state.cpp
-    src/session_vtable.cpp
-    src/session_thunks.asm
+    src/driving_camera.cpp
     src/window_centering.cpp
     src/builds/build_registry.cpp
     src/builds/steam_offsets.cpp
@@ -55,10 +45,7 @@ target_include_directories(SnowRunnerHeadTracking PRIVATE
 target_link_libraries(SnowRunnerHeadTracking PRIVATE
     cameraunlock
     cameraunlock_hooks
-    cameraunlock_discovery
-    sr_render_discovery
     ws2_32
-    psapi
 )
 
 # Emit a linker map so a crash offset (asi+0xNNNN) resolves to a symbol.
@@ -103,27 +90,18 @@ if(SR_BUILD_TESTS)
     sr_add_test(build_registry src/builds/steam_offsets.cpp src/builds/gdk_offsets.cpp)
     target_link_libraries(sr_build_registry_tests PRIVATE cameraunlock)
 
-    sr_add_test(render_discovery)
-    target_link_libraries(sr_render_discovery_tests PRIVATE sr_render_discovery)
-
     # The camera composition, compiled straight from the production translation
     # unit: axis signs, camera-local rotation, body-frame lean, and the numbers
     # the running game was measured producing.
-    sr_add_test(camera_transform src/camera_transform.cpp)
+    sr_add_test(camera_transform src/camera_transform.cpp src/driving_camera.cpp)
+    target_link_libraries(sr_camera_transform_tests PRIVATE cameraunlock)
 
-    # Which frames are drawn from a vehicle camera, counted in frames.
-    sr_add_test(vehicle_camera_gate)
-
-    # The shape the HUD camera refresh must have before the mod redirects it.
-    sr_add_test(ui_camera)
-
-    # Which frames the vehicle camera aimed, so the map is never composed.
-    sr_add_test(player_camera_aim)
-
-    # The gate's classification, compiled from the production translation unit.
-    sr_add_test(game_state src/game_state.cpp src/session_vtable.cpp src/session_thunks.asm)
-    target_link_libraries(sr_game_state_tests PRIVATE cameraunlock cameraunlock_hooks
-                          cameraunlock_discovery)
+    # Which of the game's calls are changed, what is put back before the driving
+    # camera reads last frame's view, and which addresses are accepted as its. Given
+    # a mapped image of SnowRunner.exe it checks that build's profile instead.
+    sr_add_test(driving_camera src/driving_camera.cpp src/camera_transform.cpp
+                src/builds/steam_offsets.cpp src/builds/gdk_offsets.cpp)
+    target_link_libraries(sr_driving_camera_tests PRIVATE cameraunlock)
 
     # Where the log and the config land. The mod calls cameraunlock::os for this
     # rather than carrying its own copy, so this locks the contract the bootstrap

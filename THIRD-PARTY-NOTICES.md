@@ -302,7 +302,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - **License:** MIT
 - **Upstream:** https://github.com/itsloopyo/cameraunlock-core
 - **Usage:** Shared head tracking runtime: the OpenTrack UDP receiver, pose
-  interpolation and smoothing, hook management and RTTI vtable discovery.
+  interpolation and smoothing, and hook management.
   Compiled into the `.asi`.
 - **Bundled:** yes, statically linked into `SnowRunnerHeadTracking.asi`.
 
@@ -347,30 +347,20 @@ SOFTWARE.
 ## SnowRunner and the Saber3D engine
 
 - **Version:** not applicable. No game code, asset or data file is included.
-- **Usage:** The mod supplies private camera-record copies to the game's
-  rendering and visibility functions.
+- **Usage:** The mod changes the arguments the game's driving camera passes to
+  its own view and perspective setters.
 - **Bundled:** no.
 
-The engine names, layouts and function relationships below come from observations
-of the shipped executables and running game. Class names come from MSVC RTTI;
-field layouts and camera behavior were measured locally.
+The layouts and function relationships below come from observations of the
+shipped executables and running game.
 
-- `combine::combineDriveCameraAction` supplies the vehicle-activity signal.
-  Its update function is pinned separately for the supported Steam and GDK builds.
-- The player render-camera record contains row-major view, projection,
-  inverse-view and view-projection matrices, an eye vector and a vertical FOV
-  scalar. The view matrix's first three columns hold the world-space camera
-  basis. The profiles also identify upload, visibility-frustum, visibility-bounds,
-  view-ray and inverse-matrix functions and two caller filters.
-- The names `MotionBlur` and `MotionBlurMSStencilMasked` identify a rendering
-  pass. Decoded call relationships connect that pass to the player-camera getter
-  and four-vector ray builder. Scalar accesses and the inverse-cache call
-  corroborate its layout. Historical profiles cross-check the result; the
-  remaining camera dependencies still require an exact profile match.
-- The class the co-op gate watches is `netREDSTONE_SESSION`, which the mod
-  resolves by name at runtime. No address for it is recorded anywhere in this
-  repository either; the mod reads the vtable out of the running process and
-  counts calls into the slots it finds there.
+- The render camera has one setter that builds its view from an eye, a target
+  and an up vector, and one that builds its projection from a vertical field of
+  view and an aspect. Its record starts with a row-major view matrix whose first
+  three columns hold the world-space camera basis.
+- One function in the game aims the player's camera in the chase and cabin views.
+  The profiles pin, for each supported Steam and GDK build, the two setters and
+  where that function's calls to them return.
 
 No decompiled or reconstructed game logic appears in this repository, and the
 mod ships nothing belonging to Saber Interactive or Focus Entertainment.

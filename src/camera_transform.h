@@ -17,10 +17,9 @@ struct HeadPose {
 };
 
 // The renderer consumes a row-major view matrix whose first three columns are
-// the camera's world-space right, up and forward axes. Rotating those axes and
-// rebuilding the translation from the unchanged eye turns the view in place.
-// Positional tracking moves the eye along the clean camera axes, then rebuilds
-// both matrices so every render constant describes the same camera.
+// the camera's world-space right, up and forward axes. This rotates those axes,
+// moves the eye along the clean ones, and rebuilds the translation from where
+// the eye ends up, so the view turns in place rather than orbiting.
 //
 // `world_yaw` selects the axis head yaw turns about; pitch and roll are always
 // camera-local. World up is the default, because the chase camera looks down at
@@ -30,21 +29,6 @@ struct HeadPose {
 // 40 degree head movement. Camera-local is the other position because the cabin
 // camera banks with the truck, and a truck on its roof has a world up that means
 // nothing to the driver.
-//
-// `fov_degrees` is the angle the frame should span across its width, and is a
-// separate job from the pose: it changes how much of the world reaches the
-// frame, not where the camera points, so head tracking stays 1:1 at every
-// setting. The frustum the game built is widened or narrowed onto that angle
-// whatever the player has SnowRunner's own Field of View settings at. 0 leaves
-// the projection exactly as it arrived.
-void ApplyHeadPoseToRenderCamera(float view[kCameraMatrixFloats], float eye[3],
-                                 float projection[kCameraMatrixFloats],
-                                 float view_projection[kCameraMatrixFloats],
-                                 float& vertical_fov_radians, const HeadPose& pose,
-                                 bool world_yaw, float fov_degrees);
-
-void ExpandCullingFrustum(const float view[kCameraMatrixFloats],
-                         float projection[kCameraMatrixFloats],
-                         float view_projection[kCameraMatrixFloats], float& vertical_fov_radians);
+void ApplyHeadPose(float view[kCameraMatrixFloats], float eye[3], const HeadPose& pose, bool world_yaw);
 
 }  // namespace sr_ht

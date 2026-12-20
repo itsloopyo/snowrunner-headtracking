@@ -17,7 +17,6 @@
 #include "camera_hook.h"
 #include "camera_transform.h"
 #include "config.h"
-#include "game_state.h"
 #include "logging.h"
 #include "window_centering.h"
 
@@ -142,43 +141,8 @@ void LogConnectionLocality() {
                   g_config.local_smoothing, g_config.remote_smoothing, is_remote));
 }
 
-// Rate-limited rather than capped at a count. A co-op session that ticks
-// unevenly around the 5s hold flips this edge for as long as the session lasts,
-// so an unbounded line per flip is the render-path log nobody can read - but a
-// hard cap is worse here than anywhere else in this file: the README tells a
-// player whose co-op gate misbehaves to send exactly this line in, and the gate
-// has never been exercised in a live session. A cap of ten would have gone
-// silent seconds into the only session anyone ever reports on. One line per
-// interval keeps the whole session legible without filling the file.
-//
-// Triggered on the GATE only, not on whether tracking is following: the toggle
-// hotkey changes that, and ToggleTracking already reports it from the other
-// side, so including it here logged every keypress twice.
-constexpr long long kGateChangeIntervalMs = 5000;
-
-void LogGateChange(bool multiplayer) {
-    static bool last_multiplayer = false;
-    static bool known = false;
-    static long long next_tick = 0;
-
-    if (known && multiplayer == last_multiplayer) return;
-
-    const long long now = static_cast<long long>(GetTickCount64());
-    if (known && now < next_tick) return;
-    next_tick = now + kGateChangeIntervalMs;
-
-    last_multiplayer = multiplayer;
-    known = true;
-
-    // Says what the GATE is doing, not what tracking is doing: the toggle
-    // hotkey can have tracking off while the gate is wide open, and this line
-    // cannot see that.
-    Log::Line("[state] co-op session %s - the gate is %s", multiplayer ? "LIVE" : "not running",
-              multiplayer ? "holding the camera still" : "letting head tracking through");
-}
-
-// Latched and reported ahead of the gate so the log records that tracker data
-// reached the render hook even if the gameplay gate then rejects it.
+// Latched, and reported before the toggle is looked at, so the log records that tracker data
+// reached the camera even while tracking is toggled off.
 void LogFirstPoseReachingCamera(long long frame, bool have_rotation, const HeadPose& pose) {
     static bool logged = false;
     if (logged || !have_rotation) return;
@@ -192,7 +156,7 @@ void LogFirstPoseReachingCamera(long long frame, bool have_rotation, const HeadP
 // deliberately moved, rather than the jitter a tracker emits sitting still.
 constexpr float kDeliberateMovementDegrees = 5.0f;
 
-// Once, for the first pose that both cleared the gate and was big enough to see.
+// Once, for the first pose composed that was big enough to see.
 // This is the line that separates "the tracker is not reaching the camera" from
 // "the camera is not reaching the screen", which is the whole of triaging a
 // report that head tracking does nothing.
@@ -367,11 +331,6 @@ void Bootstrap() {
         Log::Line("[boot] no usable build profile - mod is dormant, game runs vanilla.");
         return;
     }
-    if (!InitGameState()) {
-        Log::Line("[boot] the co-op gate could not be resolved - mod is dormant, game runs "
-                  "vanilla. Head tracking in a co-op session is not something to guess at.");
-        return;
-    }
 
     LoadAndApplyConfig(exe_dir_wide);
     StartReceiver();
@@ -381,7 +340,6 @@ void Bootstrap() {
         // than sitting on it for the rest of the session and blocking whatever
         // else the user points their tracker at.
         g_receiver.Stop();
-        ShutdownGameState();
         Log::Line("[boot] the camera update could not be hooked - mod is inert.");
         return;
     }
@@ -411,10 +369,8 @@ bool PoseForThisFrame(HeadPose& pose) {
         g_desired_mode.load(std::memory_order_relaxed)));
     const float dt = g_frame_clock.Tick();
 
-    // The pipeline advances whatever the gate says. Freezing it in a menu and
-    // thawing it on the road would compose a pose from wherever the head was
-    // when the player last drove; advancing it means the first tracked frame is
-    // composed from where the head is now, with nothing to jump from.
+    // The pipeline advances while tracking is toggled off too, so the first frame
+    // after it comes back on is composed from where the head is now.
     if (g_session.Update(dt)) LogConnectionLocality();
     LogTrackerConnection();
 
@@ -425,14 +381,7 @@ bool PoseForThisFrame(HeadPose& pose) {
 
     LogFirstPoseReachingCamera(frame, have_rotation, pose);
 
-    const bool multiplayer = IsMultiplayerSessionLive();
-    const bool following = ShouldFollowHead(
-        g_tracking_enabled.load(std::memory_order_relaxed), multiplayer);
-    LogGateChange(multiplayer);
-
-    // No tracker data, or the gate is shut: leave the engine's camera exactly as
-    // it computed it.
-    if (!have_rotation || !following) return false;
+    if (!have_rotation || !g_tracking_enabled.load(std::memory_order_relaxed)) return false;
 
     LogFirstComposedPose(pose);
     return true;
@@ -448,13 +397,13 @@ void Initialize() {
     g_pinned.store(PinModule());
 
     // On a new thread: DllMain runs under the loader lock, so the bootstrap
-    // (which opens a log, reads the config and resolves engine classes) cannot run
-    // here. CreateThread rather than std::thread because this is DllMain - a
-    // std::thread that cannot start throws std::system_error, and an exception
-    // leaving DllMain calls std::terminate before the log is even open, killing
-    // the game at startup with nothing written to explain it. CreateThread
-    // returns null instead, and a mod that cannot bootstrap leaves the game
-    // running vanilla, which is the dormancy contract everywhere else here.
+    // (which opens a log and reads the config) cannot run here. CreateThread
+    // rather than std::thread because this is DllMain - a std::thread that
+    // cannot start throws std::system_error, and an exception leaving DllMain
+    // calls std::terminate before the log is even open, killing the game at
+    // startup with nothing written to explain it. CreateThread returns null
+    // instead, and a mod that cannot bootstrap leaves the game running vanilla,
+    // which is the dormancy contract everywhere else here.
     const HANDLE thread = CreateThread(nullptr, 0, &BootstrapThread, nullptr, 0, nullptr);
     if (thread != nullptr) CloseHandle(thread);
 }
