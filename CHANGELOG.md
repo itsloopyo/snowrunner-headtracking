@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.5] - 2026-12-20
+
+### Fixed
+
+- head tracking turns the game's own driving camera, so lights stay put, nothing ghosts, and it stays on in co-op
+
 ## [0.3.4] - 2026-11-08
 
 ### Fixed
